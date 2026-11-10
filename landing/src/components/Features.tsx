@@ -4,7 +4,10 @@ import { SectionHeading } from "./SectionHeading";
 
 export function Features() {
   return (
-    <section id="features" className="scroll-mt-20 border-y border-line bg-ink-900 py-24 sm:py-28 lg:py-32">
+    <section
+      id="features"
+      className="scroll-mt-20 border-y border-line bg-ink-900 py-24 sm:py-28 lg:py-32"
+    >
       <div className="container-page">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
@@ -35,7 +38,7 @@ export function Features() {
           {features.map((feature, index) => (
             <article
               key={feature.title}
-              className="panel card-hover group relative min-h-[15rem] overflow-hidden rounded-2xl p-5 sm:p-6"
+              className="panel card-hover group relative min-h-60 overflow-hidden rounded-2xl p-5 sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
                 <span className="flex size-9 items-center justify-center rounded-xl border border-line bg-ink-900 text-paper-300 transition-colors group-hover:border-line-strong group-hover:text-paper-50">
@@ -46,8 +49,12 @@ export function Features() {
                 </span>
               </div>
 
-              <h3 className="mt-7 text-[1.03rem] font-medium tracking-[-0.02em] text-paper-100">{feature.title}</h3>
-              <p className="mt-2.5 max-w-[21rem] text-[0.85rem] leading-6 text-paper-400">{feature.copy}</p>
+              <h3 className="mt-7 text-[1.03rem] font-medium tracking-[-0.02em] text-paper-100">
+                {feature.title}
+              </h3>
+              <p className="mt-2.5 max-w-84 text-[0.85rem] leading-6 text-paper-400">
+                {feature.copy}
+              </p>
 
               <span
                 className="pointer-events-none absolute -bottom-3 right-3 select-none font-mono text-[3.8rem] font-semibold leading-none tracking-[-0.08em] text-ink-700"
