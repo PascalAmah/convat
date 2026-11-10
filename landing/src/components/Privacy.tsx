@@ -29,7 +29,7 @@ export function Privacy() {
             <ul className="mt-8 space-y-3.5">
               {privacyPoints.map((point) => (
                 <li key={point} className="flex items-start gap-3 text-[0.86rem] leading-6 text-paper-300">
-                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-lime-400/15 bg-lime-400/[0.06] text-lime-400">
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-line bg-ink-850 text-paper-300">
                     <Icon name="check" className="size-3" />
                   </span>
                   {point}
@@ -37,7 +37,7 @@ export function Privacy() {
               ))}
             </ul>
 
-            <div className="mt-8 flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+            <div className="mt-8 flex items-start gap-3 rounded-xl border border-line bg-ink-850 p-3.5">
               <Icon name="info" className="mt-0.5 size-4 shrink-0 text-paper-500" />
               <p className="text-[0.76rem] leading-5 text-paper-400">
                 <code className="text-paper-200">--share</code> is planned for later. If it ships, it will be
@@ -47,12 +47,8 @@ export function Privacy() {
           </div>
 
           <div className="relative">
-            <div
-              className="pointer-events-none absolute -inset-8 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(73,217,155,0.08),transparent_65%)] blur-2xl"
-              aria-hidden="true"
-            />
             <div className="terminal-window">
-              <div className="flex h-11 items-center justify-between border-b border-white/[0.075] bg-white/[0.025] px-4">
+              <div className="flex h-11 items-center justify-between border-b border-line bg-ink-850 px-4">
                 <div className="flex items-center gap-2 font-mono text-[0.6rem] uppercase tracking-[0.13em] text-paper-500">
                   <Icon name="shield" className="size-3.5 text-full" />
                   Network boundary
@@ -73,14 +69,14 @@ export function Privacy() {
                       0<span className="ml-2 text-[0.9rem] font-normal tracking-normal text-paper-400">bytes</span>
                     </p>
                   </div>
-                  <Icon name="lock" className="mb-1 size-7 text-full/70" />
+                  <Icon name="lock" className="mb-1 size-7 text-paper-400" />
                 </div>
 
-                <div className="mt-6 border-t border-white/[0.06]">
+                <div className="mt-6 border-t border-line">
                   {reportRows.map((row) => (
                     <div
                       key={row.label}
-                      className="flex items-center justify-between border-b border-white/[0.055] py-2.5 text-[0.76rem]"
+                      className="flex items-center justify-between border-b border-line py-2.5 text-[0.76rem]"
                     >
                       <span className="text-paper-400">{row.label}</span>
                       <span className="inline-flex items-center gap-1.5 font-mono text-[0.62rem] text-full">
@@ -91,17 +87,17 @@ export function Privacy() {
                   ))}
                 </div>
 
-                <div className="mt-5 rounded-xl border border-white/[0.06] bg-black/25 p-3.5">
+                <div className="mt-5 rounded-xl border border-line bg-ink-950 p-3.5">
                   <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[0.58rem] text-paper-400">
-                    <span className="rounded border border-white/[0.07] bg-white/[0.03] px-2 py-1.5 text-paper-200">
+                    <span className="rounded border border-line bg-ink-850 px-2 py-1.5 text-paper-200">
                       browser
                     </span>
-                    <span className="text-lime-400">↔</span>
-                    <span className="rounded border border-lime-400/20 bg-lime-400/[0.07] px-2 py-1.5 text-lime-300">
+                    <span className="text-paper-500">↔</span>
+                    <span className="rounded border border-line-strong bg-ink-800 px-2 py-1.5 text-paper-50">
                       127.0.0.1
                     </span>
-                    <span className="text-lime-400">↔</span>
-                    <span className="rounded border border-white/[0.07] bg-white/[0.03] px-2 py-1.5 text-paper-200">
+                    <span className="text-paper-500">↔</span>
+                    <span className="rounded border border-line bg-ink-850 px-2 py-1.5 text-paper-200">
                       component
                     </span>
                   </div>

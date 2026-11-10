@@ -22,7 +22,7 @@ export function Nav() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.055] bg-ink-950/78 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-line bg-ink-950">
       <div className="container-page flex h-[4.35rem] items-center justify-between gap-6">
         <a href="#top" className="shrink-0 rounded-lg" aria-label="Convat home">
           <Logo />
@@ -56,7 +56,7 @@ export function Nav() {
           </a>
           <button
             type="button"
-            className="inline-flex size-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-paper-200 md:hidden"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-line-strong bg-ink-850 text-paper-200 md:hidden"
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             aria-controls="mobile-menu"
@@ -68,14 +68,14 @@ export function Nav() {
       </div>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-white/[0.055] bg-ink-950/96 md:hidden">
+        <div id="mobile-menu" className="border-t border-line bg-ink-950 md:hidden">
           <nav className="container-page flex flex-col py-3" aria-label="Mobile navigation">
             {navLinks.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
                 onClick={() => setOpen(false)}
-                className="border-b border-white/[0.055] py-3.5 text-[0.92rem] text-paper-200"
+                className="border-b border-line py-3.5 text-[0.92rem] text-paper-200"
               >
                 {link.label}
               </a>

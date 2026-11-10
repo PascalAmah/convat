@@ -21,21 +21,21 @@ export function HowItWorks() {
           {steps.map((step, index) => (
             <article key={step.number} className="group relative">
               <div className="flex items-center gap-3">
-                <span className="font-mono text-[0.65rem] tracking-[0.16em] text-lime-400">{step.number}</span>
-                <span className="h-px flex-1 bg-gradient-to-r from-white/15 to-transparent" />
+                <span className="font-mono text-[0.65rem] tracking-[0.16em] text-paper-400">{step.number}</span>
+                <span className="h-px flex-1 bg-line-strong" />
                 {index < steps.length - 1 && (
                   <Icon
                     name="arrow-right"
-                    className="hidden size-3.5 text-paper-600 md:block"
+                    className="hidden size-3.5 text-paper-500 md:block"
                     aria-hidden="true"
                   />
                 )}
               </div>
               <h3 className="mt-6 text-[1.35rem] font-medium tracking-[-0.03em] text-paper-50">{step.title}</h3>
               <p className="mt-2.5 min-h-[4.5rem] text-[0.86rem] leading-6 text-paper-400">{step.copy}</p>
-              <div className="mt-5 overflow-hidden rounded-xl border border-white/[0.07] bg-black/25 px-3.5 py-3">
+              <div className="mt-5 overflow-hidden rounded-xl border border-line bg-ink-950 px-3.5 py-3">
                 <code className="block truncate font-mono text-[0.68rem] text-paper-400">
-                  <span className="text-lime-400">$ </span>
+                  <span className="text-paper-500">$ </span>
                   {step.code.replace("$ ", "")}
                 </code>
               </div>
@@ -49,8 +49,8 @@ export function HowItWorks() {
               Pipeline order · one pass
             </p>
             <p className="font-mono text-[0.6rem] text-paper-500">
-              <span className="text-lime-400">8</span> modules ·{" "}
-              <span className="text-full">1</span> local preview
+              <span className="text-paper-100">8</span> modules ·{" "}
+              <span className="text-paper-100">1</span> local preview
             </p>
           </div>
 
@@ -59,21 +59,17 @@ export function HowItWorks() {
               <div key={node} className="flex shrink-0 items-center gap-1.5">
                 <span
                   className={`pipeline-node rounded-md ${
-                    index === 0
-                      ? "border-lime-400/25 bg-lime-400/[0.07] text-lime-300"
-                      : index === pipeline.length - 1
-                        ? "border-full/25 bg-full/[0.07] text-full"
-                        : ""
+                    index === 0 || index === pipeline.length - 1 ? "border-line-strong text-paper-50" : ""
                   }`}
                 >
                   {node}
                 </span>
-                {index < pipeline.length - 1 && <Icon name="chevron-down" className="size-3 -rotate-90 text-paper-600" />}
+                {index < pipeline.length - 1 && <Icon name="chevron-down" className="size-3 -rotate-90 text-paper-500" />}
               </div>
             ))}
           </div>
 
-          <div className="mt-5 grid gap-4 border-t border-white/[0.06] pt-5 sm:grid-cols-3">
+          <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-3">
             <div>
               <p className="font-mono text-[0.58rem] uppercase tracking-[0.14em] text-paper-500">Input</p>
               <p className="mt-1.5 text-[0.82rem] text-paper-300">A component file or stdin</p>

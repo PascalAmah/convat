@@ -15,9 +15,10 @@ export function App() {
       <div className="page-glow" aria-hidden="true" />
       <div className="noise" aria-hidden="true" />
 
+
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-lime-400 focus:px-3.5 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-signal-400 focus:px-3.5 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink-950"
       >
         Skip to content
       </a>

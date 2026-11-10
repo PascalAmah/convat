@@ -11,7 +11,7 @@ const footerLinks = [
 
 export function Footer() {
   return (
-    <footer className="border-t border-white/[0.055] py-12">
+    <footer className="border-t border-line py-12">
       <div className="container-page">
         <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -37,12 +37,12 @@ export function Footer() {
           </nav>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-white/[0.055] pt-5 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-paper-500 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-2 border-t border-line pt-5 font-mono text-[0.62rem] uppercase tracking-[0.12em] text-paper-500 sm:flex-row sm:items-center sm:justify-between">
           <span>
             {site.name} v{site.version} · MIT licensed
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="size-1 rounded-full bg-lime-400/60" />
+            <span className="size-1 rounded-full bg-paper-500" />
             runs locally · 127.0.0.1
           </span>
         </div>

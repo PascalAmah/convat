@@ -27,7 +27,7 @@ export function StatusModel() {
   return (
     <section
       id="status"
-      className="scroll-mt-20 border-y border-white/[0.05] bg-ink-900/45 py-24 sm:py-28 lg:py-32"
+      className="scroll-mt-20 border-y border-line bg-ink-900 py-24 sm:py-28 lg:py-32"
     >
       <div className="container-page">
         <SectionHeading
@@ -65,7 +65,7 @@ export function StatusModel() {
                 <h3 className="mt-7 text-[1.02rem] font-medium tracking-[-0.02em] text-paper-100">{status.title}</h3>
                 <p className="mt-2.5 text-[0.85rem] leading-6 text-paper-400">{status.copy}</p>
 
-                <div className="mt-5 overflow-hidden rounded-lg border border-white/[0.06] bg-black/25 px-3 py-2.5">
+                <div className="mt-5 overflow-hidden rounded-lg border border-line bg-ink-950 px-3 py-2.5">
                   <code className={`block truncate font-mono text-[0.62rem] ${tone.text}`}>
                     <span className="mr-1.5 opacity-50">›</span>
                     {status.sample}
@@ -77,7 +77,7 @@ export function StatusModel() {
         </div>
 
         <div className="panel mt-4 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:p-6">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-lime-400/20 bg-lime-400/[0.07] text-lime-400">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-ink-900 text-paper-300">
             <Icon name="shield" className="size-5" />
           </span>
           <div>
