@@ -100,7 +100,7 @@ export async function bundle(
     return output;
   } catch (error) {
     if (error instanceof BundleError) throw error;
-    throw toBundleError(error);
+    throw toBundleError(error, target);
   }
 }
 
@@ -143,6 +143,83 @@ function entrySource(
 
     let ConvatProps = ${toLiteral(mockedProps.values)};
 
+    function ConvatRuntimeMessage(error) {
+      if (error && typeof error.message === "string") return error.message;
+      return String(error);
+    }
+
+    function ConvatRuntimeStack(error) {
+      if (error && typeof error.stack === "string") return error.stack;
+      return ConvatRuntimeMessage(error);
+    }
+
+    function ConvatSetStatus(status) {
+      const statusLine = document.querySelector("#convat-panel .convat-status");
+      if (!statusLine) return;
+      statusLine.textContent = "Preview Status: " + status;
+      statusLine.setAttribute("data-status", status);
+    }
+
+    function ConvatRestoreStatus() {
+      const boot = window.__CONVAT__;
+      if (boot && boot.report && boot.report.status) {
+        ConvatSetStatus(boot.report.status);
+      }
+    }
+
+    function ConvatReportRuntimeError(error) {
+      try {
+        if (typeof fetch !== "function") return;
+        fetch("/__convat/runtime-error", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            message: ConvatRuntimeMessage(error),
+            stack: ConvatRuntimeStack(error)
+          })
+        }).catch(function () {});
+      } catch (_) {}
+    }
+
+    function ConvatShowRuntimeError(error) {
+      const host = document.getElementById("convat-error");
+      if (host) {
+        host.hidden = false;
+        host.style.display = "block";
+        host.textContent = "";
+
+        const title = document.createElement("h2");
+        title.textContent = "Runtime error";
+
+        const copy = document.createElement("p");
+        copy.textContent =
+          "The bundle loaded, but the component threw during render. " +
+          "The coverage panel stays visible so you can see what was mocked or stubbed.";
+
+        const stack = document.createElement("pre");
+        stack.textContent = ConvatRuntimeStack(error);
+
+        host.appendChild(title);
+        host.appendChild(copy);
+        host.appendChild(stack);
+      }
+
+      // EHS §3.5: a runtime failure makes the preview PARTIAL at best, even
+      // when dependency analysis alone produced a FULL report.
+      ConvatSetStatus("PARTIAL");
+      ConvatReportRuntimeError(error);
+    }
+
+    function ConvatClearRuntimeError() {
+      const host = document.getElementById("convat-error");
+      if (host) {
+        host.textContent = "";
+        host.style.display = "none";
+        host.hidden = true;
+      }
+      ConvatRestoreStatus();
+    }
+
     class ConvatErrorBoundary extends React.Component {
       constructor(props) {
         super(props);
@@ -161,11 +238,7 @@ function entrySource(
         return null;
       }
       componentDidCatch(error) {
-        const panel = document.getElementById("convat-error");
-        if (panel) {
-          panel.style.display = "block";
-          panel.textContent = String((error && error.stack) || error);
-        }
+        ConvatShowRuntimeError(error);
       }
       render() {
         return this.state.error ? null : this.props.children;
@@ -202,11 +275,7 @@ function entrySource(
       if (!data || data.type !== "convat:set-props") return;
       if (!data.values || typeof data.values !== "object") return;
       ConvatProps = Object.assign({}, ConvatProps, data.values);
-      const errorPanel = document.getElementById("convat-error");
-      if (errorPanel) {
-        errorPanel.textContent = "";
-        errorPanel.style.display = "none";
-      }
+      ConvatClearRuntimeError();
       ConvatRender();
     });
 
@@ -471,7 +540,7 @@ function loaderFor(filePath: string | null): "tsx" | "ts" | "jsx" | "js" {
   return "ts";
 }
 
-function toBundleError(error: unknown): BundleError {
+function toBundleError(error: unknown, target: ResolvedTarget): BundleError {
   const failure = error as {
     errors?: Array<{ text?: string; location?: { file?: string; line?: number } | null }>;
     message?: string;
@@ -481,10 +550,29 @@ function toBundleError(error: unknown): BundleError {
   if (first) {
     return new BundleError(
       first.text ?? "Bundle failed",
-      first.location?.file ?? undefined,
+      sourceFile(first.location?.file, target),
       first.location?.line ?? undefined
     );
   }
 
   return new BundleError(failure.message ?? String(error));
+}
+
+/**
+ * esbuild reports errors from the virtual `convat:target` module, e.g.
+ * `convat-target:target`, which is meaningless to the user. Map it back to the
+ * real file (or `<stdin>`) so both the browser panel and stderr name the source
+ * they can actually edit (CONV-401).
+ */
+function sourceFile(
+  reported: string | undefined,
+  target: ResolvedTarget
+): string | undefined {
+  if (reported !== undefined && !reported.startsWith(`${TARGET_NAMESPACE}:`)) {
+    return reported;
+  }
+  if (target.filePath !== null) {
+    return target.filePath;
+  }
+  return target.source === "stdin" ? "<stdin>" : undefined;
 }

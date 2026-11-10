@@ -1,6 +1,6 @@
 {
   "name": "@convat/cli",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Instant, zero-config component previews — even for code that isn't a project yet.",
   "type": "module",
   "packageManager": "pnpm@9.15.0",
@@ -63,5 +63,13 @@
     "test": "tests"
   },
   "keywords": [],
-  "author": ""
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PascalAmah/convat.git"
+  },
+  "bugs": {
+    "url": "https://github.com/PascalAmah/convat/issues"
+  },
+  "homepage": "https://github.com/PascalAmah/convat#readme"
 }

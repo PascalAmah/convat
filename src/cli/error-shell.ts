@@ -1,9 +1,9 @@
 /**
  * In-browser presentation for a `BundleError` (EHS §3.5).
  *
- * Phase 2 keeps this deliberately small: the server must start and the failure
- * must be visible with file/line context. The full Error Boundary treatment
- * (shared with `RuntimeError`) is CONV-401 in Phase 4.
+ * A bundle failure is a full-page Error Boundary state: there is no component
+ * to render and no live coverage panel to preserve. `RuntimeError` is handled
+ * by the in-bundle boundary instead, which keeps the coverage panel visible.
  */
 
 import type {
@@ -26,6 +26,11 @@ export function generateBundleErrorShell(
         }</p>`
       : "";
 
+  const stack =
+    error.stack !== undefined && error.stack !== error.message
+      ? `<details><summary>Stack trace</summary><pre class="stack">${escapeHtml(error.stack)}</pre></details>`
+      : "";
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -35,17 +40,28 @@ export function generateBundleErrorShell(
   <style>
     :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
     body { margin: 0; padding: 24px; }
+    main { max-width: 960px; }
     h1 { font-size: 18px; margin: 0 0 8px; }
-    .location { font-family: ui-monospace, monospace; opacity: 0.8; }
-    pre { white-space: pre-wrap; padding: 16px; border: 1px solid #d33; border-radius: 6px; }
-    .summary { margin-top: 24px; opacity: 0.8; }
+    h2 { font-size: 16px; margin: 0 0 6px; color: #b00020; }
+    .panel { margin-top: 24px; padding: 16px; border: 1px solid #b00020; border-radius: 8px; background: #b0002010; }
+    .location { font-family: ui-monospace, monospace; opacity: 0.8; margin: 0 0 12px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid #8886; border-radius: 6px; }
+    pre.stack { font-size: 12px; }
+    summary { cursor: pointer; }
+    .summary { margin-top: 8px; opacity: 0.8; }
+    .note { margin-top: 16px; opacity: 0.8; }
   </style>
 </head>
 <body>
   <main>
     <h1>Preview Status: FAILED — bundle error</h1>
-    ${location}
-    <pre>${escapeHtml(error.message)}</pre>
+    <p class="note">Convat could not build a browser bundle for this file. The preview server is still running so you can fix the source and let HMR reload it.</p>
+    <section class="panel" role="alert">
+      <h2>Error Boundary — Bundle error</h2>
+      ${location}
+      <pre>${escapeHtml(error.message)}</pre>
+      ${stack}
+    </section>
     <p class="summary">${escapeHtml(summaryLine(capability, mockedProps, stubs))}</p>
   </main>
 </body>

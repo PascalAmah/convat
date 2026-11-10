@@ -202,6 +202,12 @@ export async function run(
       watchFilePath: watch ? resolved.filePath : null,
       openBrowser: opts.open !== false,
       rebuildHtml,
+      onRuntimeError: (error) => {
+        err(`RuntimeError: ${error.message}\n`);
+        if (error.stack !== undefined) {
+          err(`${error.stack}\n`);
+        }
+      },
     });
   } catch (error) {
     if (error instanceof PortInUseError) {

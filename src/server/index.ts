@@ -19,7 +19,7 @@ import type { FastifyInstance } from "fastify";
 import open from "open";
 import { WebSocket, WebSocketServer } from "ws";
 
-import { PortInUseError } from "../types/index.js";
+import { PortInUseError, RuntimeError } from "../types/index.js";
 
 export interface ServerOptions {
   port: number;
@@ -32,6 +32,12 @@ export interface ServerOptions {
    * good shell and are pushed to the client instead of taking the server down.
    */
   rebuildHtml?: () => Promise<string>;
+  /**
+   * Receives a browser-reported render failure so the terminal can mirror the
+   * in-browser Error Boundary stack (CLI Spec §9, CONV-401). Defaults to
+   * writing to stderr; the CLI supplies its own writer for testability.
+   */
+  onRuntimeError?: (error: RuntimeError) => void;
 }
 
 export interface ServerHandle {
@@ -52,6 +58,32 @@ export async function startServer(options: ServerOptions): Promise<ServerHandle>
   });
 
   app.get("/__convat/health", async () => ({ ok: true }));
+
+  app.post("/__convat/runtime-error", async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      message?: unknown;
+      stack?: unknown;
+    };
+    const message =
+      typeof body.message === "string" && body.message.trim() !== ""
+        ? body.message
+        : "Unknown runtime error";
+    const stack =
+      typeof body.stack === "string" && body.stack.trim() !== ""
+        ? body.stack
+        : undefined;
+    const report = new RuntimeError(message, stack);
+
+    if (options.onRuntimeError) {
+      options.onRuntimeError(report);
+    } else {
+      process.stderr.write(
+        `RuntimeError: ${message}\n${stack !== undefined ? `${stack}\n` : ""}`
+      );
+    }
+
+    return reply.code(204).send();
+  });
 
   try {
     await app.listen({ port: options.port, host: "127.0.0.1" });

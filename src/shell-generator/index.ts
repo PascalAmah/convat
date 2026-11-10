@@ -75,7 +75,7 @@ export function generateShell(
     </aside>
     <main id="convat-stage">
       <div id="convat-root"></div>
-      <pre id="convat-error" hidden></pre>
+      <section id="convat-error" role="alert" hidden></section>
     </main>
   </div>
   <div id="convat-toasts" role="status" aria-live="polite"></div>
@@ -266,7 +266,23 @@ function compatibilityStyles(): string {
     #convat-event-log li { border-bottom: 1px solid #8883; padding: 4px 0; overflow-wrap: anywhere; }
     #convat-event-log time { opacity: 0.6; }
     #convat-stage { flex: 1; padding: 24px; }
-    #convat-error { white-space: pre-wrap; color: #b00020; }
+    #convat-error {
+      margin-top: 24px;
+      padding: 16px;
+      border: 1px solid #b00020;
+      border-radius: 8px;
+      background: #b0002010;
+    }
+    #convat-error h2 { margin: 0 0 6px; font-size: 16px; color: #b00020; }
+    #convat-error p { margin: 0 0 12px; font-size: 13px; opacity: 0.85; }
+    #convat-error pre {
+      margin: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      color: inherit;
+    }
     #convat-toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 10; max-width: 360px; }
     .convat-toast { padding: 10px 12px; border: 1px solid #8886; border-radius: 6px; background: Canvas; color: CanvasText; box-shadow: 0 4px 16px #0003; font-size: 13px; overflow-wrap: anywhere; }
     .convat-toast strong { display: block; margin-bottom: 2px; }

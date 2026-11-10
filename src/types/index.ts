@@ -194,14 +194,19 @@ export class BundleError extends Error {
   }
 }
 
-export class RuntimeErrorReport extends Error {
+/**
+ * A browser-side render failure reported back to the terminal (EHS §3.5).
+ * The browser stack replaces the Node stack, so `error.stack` is the trace the
+ * user sees in the Error Boundary, not this class's construction site.
+ */
+export class RuntimeError extends Error {
   readonly code = "RUNTIME_ERROR" as const;
-  constructor(
-    message: string,
-    public readonly stack2?: string,
-  ) {
+  constructor(message: string, browserStack?: string) {
     super(message);
-    this.name = "RuntimeErrorReport";
+    this.name = "RuntimeError";
+    // There is no meaningful Node stack here: the trace comes from the
+    // browser, or it does not exist at all.
+    this.stack = browserStack;
   }
 }
 
@@ -217,5 +222,5 @@ export class PortInUseError extends Error {
 export type PipelineError =
   | NoComponentFoundError
   | BundleError
-  | RuntimeErrorReport
+  | RuntimeError
   | PortInUseError;
