@@ -6,3 +6,6 @@ coverage/
 
 # Confidential & proprietary spec set — keep local, never publish.
 docs/
+
+# keep local, never publish
+examples/
