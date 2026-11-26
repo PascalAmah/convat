@@ -1,70 +1,232 @@
-# @convat/cli — implementation repo
+# Convat
 
-This is the engineering repo for Convat, scaffolded per Technical Design Document v1.0.
+**Instant, zero-config component previews — even for code that isn't a project yet.**
 
-## Structure
+Convat previews a single React component in your browser without installing its dependencies,
+booting a dev server, or writing Storybook config. Point it at a `.tsx`/`.jsx` file — even one with
+no `package.json` around it — and Convat builds the smallest runtime it can, mocks the props, stubs
+what it cannot resolve, and tells you exactly how real the preview is.
 
-Each folder under `src/` is a pipeline module from TDD v1.0 §2/§3, in execution order:
-
+```bash
+convat ./Component.tsx
 ```
-resolver -> ast-extractor -> capability-engine -> prop-mocker
-         -> dependency-classifier -> dependency-stubber -> bundler
-         -> shell-generator -> server -> cli
+
+---
+
+## Why Convat
+
+Seeing one component usually means `npm install`, fighting peer dependencies, booting a full app,
+and hoping an unrelated broken import in the repo doesn't take the whole preview down.
+
+Convat skips that. It runs locally, serves on `127.0.0.1`, and reports which parts of the preview
+are exact and which are approximated.
+
+---
+
+## Install
+
+Requires **Node.js 18 or newer**.
+
+```bash
+npm install -g @convat/cli
+convat --version
 ```
 
-`src/types/index.ts` is the single source of truth for every data contract passed between
-modules — no module should redefine these shapes locally.
+Or run it without a global install:
 
-## Status
+```bash
+npm exec --package @convat/cli -- convat ./Component.tsx
+```
 
-| Module | Ticket | Status |
-|---|---|---|
-| `resolver` | CONV-102 | **Implemented** — see `src/resolver/index.ts`, tested in `tests/unit/resolver.test.ts` |
-| `ast-extractor` | CONV-103/104 | Stub only |
-| `capability-engine` | CONV-105 | Stub only |
-| `prop-mocker` | CONV-106 | Stub only |
-| `dependency-classifier` | CONV-107 | Stub only |
-| `dependency-stubber` | CONV-108 | Stub only |
-| `bundler` | CONV-109/110 | Stub only |
-| `shell-generator` | CONV-111 | Stub only |
-| `server` | CONV-205/206/306 | Stub only |
-| `cli` | CONV-201+ | Stub only |
+A normal preview makes **no outbound network requests**. See
+[Privacy and network behavior](#privacy-and-network-behavior).
 
-Every stub module throws a clear "not yet implemented, see ticket X" error rather than silently
-no-opping, so nothing downstream can accidentally build on top of an unfinished module without
-noticing.
+---
 
-## Fixtures
+## Usage
 
-`fixtures/components/` holds the 10 named regression fixtures from Test Plan v1.0 §3, each with
-its documented expected FULL/PARTIAL/FAILED status. `fixtures/errors/` holds the three
-additional error-path fixtures (no component export, runtime throw, monorepo alias — the last
-one deliberately expected to stay unresolved per PRD v1.0 §7). See `fixtures/README.md` for the
-full mapping.
+### Preview a component in a project
 
-## Commands
+```bash
+convat src/components/UserProfileCard.tsx --port 3005
+```
+
+Imports resolve using the nearest project's `node_modules` and `tsconfig.json` paths.
+
+### Preview a file with no project around it
+
+```bash
+convat ./pasted-component.tsx
+```
+
+No `package.json`? No `node_modules`? No problem. Convat detects zero-repo mode automatically and
+stubs missing dependencies instead of failing.
+
+### Preview code from stdin
+
+```bash
+cat Component.tsx | convat -
+```
+
+stdin targets never use file watching.
+
+### Useful flags
+
+```bash
+convat ./Dashboard.tsx --verbose-status
+convat ./Dashboard.tsx --props '{"title":"Hello"}'
+convat ./Dashboard.tsx --css ./styles.css --port 0 --no-open
+convat ./Dashboard.tsx --no-watch
+```
+
+| Flag | Meaning |
+|---|---|
+| `--port <number>` | Local port. Default `3000`; use `0` for an available port. |
+| `--css <path>` | Inline an additional local stylesheet. |
+| `--props <json>` | Override or add mocked props at launch. |
+| `--no-open` | Do not launch the browser; the URL is still printed. |
+| `--watch` / `--no-watch` | Toggle live reload. On for file targets, off for stdin. |
+| `--verbose-status` | Print the full status breakdown. |
+| `--help` | Show options and the network statement. |
+| `--version` | Print the installed version. |
+
+`--diff` and `--share` are planned for later releases. They are rejected today with an explicit
+"not available yet" message rather than being silently accepted.
+
+---
+
+## Preview status: FULL, PARTIAL, FAILED
+
+Every preview reports how much of it is real:
+
+- **FULL** — all imports resolved, all props mocked cleanly, no provider or styling approximation.
+- **PARTIAL** — the component renders, but something was stubbed, mocked, or needs JSON input.
+  This is the normal outcome in zero-repo mode; it is not a process failure.
+- **FAILED** — nothing meaningful could be rendered (no component export, or a bundle error).
+
+```text
+Preview Status: PARTIAL
+Props
+✓ 8/8 generated
+Dependencies
+✓ 5 resolved
+⚠ 2 stubbed
+Providers
+⚠ 1 mocked
+Styles
+✓ compatibility styles
+Preview running at http://localhost:3000
+```
+
+Status comes from the same `CapabilityReport` used by the in-browser coverage panel, so the
+terminal and browser never disagree. Confidence labels are deliberately phrased as heuristics —
+for example `medium confidence — inferred from usage pattern` — never as authoritative
+percentages.
+
+### Bundle errors vs. runtime errors
+
+- A **bundle error** means esbuild could not build the file. The server still starts, the browser
+  shows an Error Boundary with file/line details, and the process exits `0` so you can fix the file
+  and let live reload take over.
+- A **runtime error** means the bundle loaded but the component threw during render. The browser
+  shows the stack trace and keeps the coverage panel visible, because a stub or mocked provider is
+  often the cause. The preview is `PARTIAL` at best.
+
+Both error kinds are mirrored to terminal stderr as well as shown in the browser.
+
+---
+
+## What you get
+
+- **Canvas** — the component rendered with a single React runtime.
+- **Coverage panel** — status plus every resolved/stubbed dependency, mocked provider, fallback
+  prop, and styling approximation.
+- **Prop controls** — text/number inputs, booleans, enums, JSON editors for arrays and complex
+  values, and safe read-only no-ops for functions.
+- **Event log** — clicks, double-clicks, submits, changes, and Enter/Escape key presses inside the
+  component, with a short toast.
+- **Live reload** — saving a file re-runs the pipeline and reloads the page. A failed rebuild keeps
+  the last good preview up and reports the error.
+- **Local only** — no CDN scripts, telemetry, or remote fetches.
+
+---
+
+## How Convat handles missing dependencies
+
+Convat classifies each unresolved import instead of applying one generic fake:
+
+- UI components render their children.
+- Hooks return a safe no-op value.
+- Contexts/providers get a generic wrapper.
+- Utilities return safe placeholders.
+- Assets render a placeholder.
+- Ambiguous imports fall back to a generic stub with `low` confidence.
+
+Every stub is listed by name, kind, and confidence in the coverage panel. Nothing is silently
+faked, and `FULL` is never reported when an approximation occurred.
+
+---
+
+## Known limitations (v1.0)
+
+- **Monorepo/workspace aliases** such as `@myapp/ui` are not resolved yet. They remain a documented
+  gap rather than a silent failure.
+- Project-specific styling (custom Tailwind/Sass builds) is not reproduced. Convat applies local
+  compatibility styles, or an explicit stylesheet via `--css`.
+- HMR is a full-page reload, not module hot-swap, so component state resets.
+- `--diff` and `--share` are not available yet.
+- Windows is the primary tested platform. macOS and Linux are covered by the CI matrix but have not
+  had a full browser smoke pass.
+- There is no automatic repair of broken syntax or types. Convat stubs around problems; it does not
+  fix your code.
+
+---
+
+## Privacy and network behavior
+
+**A normal preview requires no network access.** Parsing, mocking, stubbing, bundling, and serving
+all happen on your machine. The server binds to `127.0.0.1`, and the generated shell contains no
+remote scripts or stylesheets.
+
+The only planned exception is `--share`, which is **not implemented in v1.0**. When it ships it will
+be explicit and opt-in, and this is the disclosure it must carry:
+
+- Only the bundled, compiled preview and mock prop values are sent through the tunnel — never your
+  original source file or real environment variables.
+- Links expire automatically (planned default: 15 minutes) and go dead when the local `convat`
+  process stops.
+- Links are unauthenticated: anyone with the URL can view the preview while it is live. Do not
+  share anything you would not post publicly.
+
+Until `--share` exists, there is no code path that sends preview data anywhere.
+
+---
+
+## Supported files
+
+- `.tsx` / `.jsx` React components — supported now
+- `.vue`, `.svelte`, Angular component files — planned, not supported
+
+---
+
+## Development
+
+From `convat-cli/`:
 
 ```bash
 pnpm install
-pnpm run typecheck   # tsc across src + tests (tsconfig.json, noEmit)
-pnpm test            # vitest run
-pnpm run build       # tsc → dist/ (tsconfig.build.json)
-pnpm verify          # typecheck + test + build in one shot
+pnpm run typecheck   # tsc across src + tests
+pnpm test            # vitest
+pnpm run build       # tsc -> dist/
+pnpm verify          # typecheck + test + build
+pnpm run dev -- ./fixtures/components/01-basic.tsx
 ```
 
-Package manager is **pnpm** (pinned via `packageManager` in `package.json`); `pnpm-lock.yaml` is the
-only lockfile.
+Package manager is **pnpm**; `pnpm-lock.yaml` is the only lockfile. The CLI entry point is
+`dist/cli/index.js` and the public pipeline API is `dist/index.js`.
 
-> **If your editor shows *"Do you need to install type definitions for node?"*, it is not reading
-> this repo's `tsconfig.json`.** The types are installed — do **not** run `npm i --save-dev @types/node`
-> (it is already a devDependency, and this package uses pnpm; an npm install would clobber the pnpm
-> layout). `tsconfig.json` covers `src/**`, `tests/**` and `vitest.config.ts` with
-> `types: ["node"]` pinned, so every file above must resolve. If it still does not, the file you are
-> looking at is outside `include` or is a stale buffer for a deleted temp file.
-run `pnpm install` before reading anything into a red typecheck.
+---
 
-## Reference docs
+## License
 
-The full spec set (PRD, TDD, CLI Interface Spec, Task Breakdown, Error Handling & Fallback Spec,
-Test Plan, Security & Privacy Note, README for end users) lives outside this repo as the
-project's doc set — this repo implements that spec, it doesn't duplicate it.
+MIT
