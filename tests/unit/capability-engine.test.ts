@@ -66,7 +66,9 @@ const FIXTURE_STATUSES: ReadonlyArray<[string, CapabilityStatus]> = [
   ["components/05-missing-imports.tsx", "PARTIAL"],
   ["components/06-context.tsx", "PARTIAL"],
   ["components/07-redux.tsx", "PARTIAL"],
-  // errata D4-A: the .scss resolves, so styling IS determined → no downgrade
+  // Pre-style-resolution: the .scss resolves, so the engine alone rates FULL.
+  // Phase 4.1 re-scores it PARTIAL in `applyStyleOutcome` because Sass is not
+  // compiled yet (the pipeline test asserts the final status).
   ["components/08-styling.tsx", "FULL"],
   // errata D4-A second branch: style import does not resolve → PARTIAL
   ["components/08b-styling-unresolved.tsx", "PARTIAL"],
@@ -287,9 +289,9 @@ describe("capability-engine — D4-A style requirements", () => {
     );
 
     expect(report.styleRequirements.map((requirement) => requirement.kind)).toEqual([
-      "sass",
+      "scss",
       "css-module",
-      "unknown",
+      "css",
     ]);
     expect(report.status).toBe("FULL");
   });

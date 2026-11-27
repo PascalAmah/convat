@@ -15,6 +15,7 @@ import { WebSocket } from "ws";
 import { startServer } from "../../src/server/index.js";
 import type { ServerHandle } from "../../src/server/index.js";
 import { PortInUseError } from "../../src/types/index.js";
+import type { RuntimeError } from "../../src/types/index.js";
 
 const HTML = "<!doctype html><html><body><h1>preview</h1></body></html>";
 
@@ -61,6 +62,38 @@ describe("server", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ ok: true });
     });
+  });
+
+  it("mirrors a browser runtime error to the configured stderr writer", async () => {
+    const reports: RuntimeError[] = [];
+    const handle = await startServer({
+      port: 0,
+      html: HTML,
+      watchFilePath: null,
+      openBrowser: false,
+      onRuntimeError: (error) => reports.push(error),
+    });
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${handle.port}/__convat/runtime-error`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            message: "boom",
+            stack: "Error: boom\n    at Boom (Component.tsx:1:1)",
+          }),
+        }
+      );
+
+      expect(response.status).toBe(204);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]?.message).toBe("boom");
+      expect(reports[0]?.stack).toContain("at Boom");
+    } finally {
+      await handle.close();
+    }
   });
 
   it("throws PortInUseError when the port is already bound", async () => {

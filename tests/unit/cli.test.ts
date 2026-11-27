@@ -6,7 +6,7 @@
  * tests/integration/cli.e2e.test.ts.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/run.js";
 import type { RunOptions } from "../../src/cli/run.js";
 import type { ServerHandle, ServerOptions } from "../../src/server/index.js";
-import { PortInUseError } from "../../src/types/index.js";
+import { PortInUseError, RuntimeError } from "../../src/types/index.js";
 
 const fixtures = fileURLToPath(new URL("../../fixtures/", import.meta.url));
 
@@ -96,7 +96,7 @@ describe("CLI grammar and flags", () => {
     const code = await run(["--version"], h.options);
 
     expect(code).toBe(0);
-    expect(h.stdout().trim()).toBe("0.1.0");
+    expect(h.stdout().trim()).toBe("1.0.0");
   });
 
   it("exits 1 when no target is supplied", async () => {
@@ -325,7 +325,51 @@ describe("CLI pipeline outcomes and exit codes", () => {
     expect(code).toBe(0);
     expect(h.stdout()).toContain("FAILED (bundle error)");
     expect(h.stderr()).toContain("BundleError");
+    expect(h.stderr()).toContain("Broken.tsx");
     expect(h.servers[0]?.html).toContain("bundle error");
+    expect(h.servers[0]?.html).toContain("Error Boundary — Bundle error");
+  });
+
+  it("mirrors a browser runtime error to stderr", async () => {
+    const h = harness();
+    const code = await run([fixture("components/01-basic.tsx")], h.options);
+    expect(code).toBe(0);
+
+    h.servers[0]?.onRuntimeError?.(
+      new RuntimeError(
+        "Cannot read properties of undefined",
+        "TypeError: Cannot read properties of undefined\n    at Card (Card.tsx:11:7)"
+      )
+    );
+
+    expect(h.stderr()).toContain(
+      "RuntimeError: Cannot read properties of undefined"
+    );
+    expect(h.stderr()).toContain("at Card (Card.tsx:11:7)");
+  });
+
+  it("handles target and --css paths containing spaces", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "convat paths with spaces-"));
+    temporaryDirectories.push(directory);
+    const nested = join(directory, "My Components");
+    mkdirSync(nested);
+    const componentPath = join(nested, "Space Card.tsx");
+    const cssPath = join(nested, "extra styles.css");
+    writeFileSync(
+      componentPath,
+      "interface P { label: string }\nexport default function SpaceCard({ label }: P) { return <p>{label}</p>; }\n"
+    );
+    writeFileSync(cssPath, ".space-marker { color: rgb(4, 5, 6); }");
+
+    const h = harness();
+    const code = await run(
+      [componentPath, "--css", cssPath, "--no-open"],
+      h.options
+    );
+
+    expect(code).toBe(0);
+    expect(h.servers[0]?.html).toContain(".space-marker { color: rgb(4, 5, 6); }");
+    expect(h.servers[0]?.watchFilePath).toBe(componentPath);
   });
 
   it("reads a component from stdin and exits 0", async () => {

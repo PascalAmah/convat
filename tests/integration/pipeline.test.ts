@@ -8,6 +8,8 @@
  * in jsdom to prove the single-React-runtime contract (no "Invalid hook call").
  */
 
+import { writeFileSync } from "node:fs";
+
 import { afterAll, describe, expect, it } from "vitest";
 
 import { JSDOM, VirtualConsole } from "jsdom";
@@ -20,6 +22,7 @@ import {
   copyIntoZeroRepo,
   EXPECTED,
   runFixture,
+  runStages,
 } from "./harness.js";
 
 afterAll(() => {
@@ -76,6 +79,35 @@ describe("zero-repo pipeline", () => {
 });
 
 describe("jsdom render", () => {
+  it("keeps the coverage panel collapsed behind a floating toggle", async () => {
+    const result = await runFixture("components/01-basic.tsx");
+    const dom = render(result.shell);
+
+    try {
+      const document = dom.window.document;
+      const panel = document.getElementById("convat-panel") as HTMLElement;
+      const toggle = document.getElementById(
+        "convat-panel-toggle"
+      ) as HTMLElement;
+
+      expect(panel.hidden).toBe(true);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        document.getElementById("convat-toggle-status")?.textContent
+      ).toBe("FULL");
+
+      toggle.click();
+      expect(panel.hidden).toBe(false);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+      toggle.click();
+      expect(panel.hidden).toBe(true);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("renders 04 with hooks and no duplicate React instance", async () => {
     const result = await runFixture("components/04-local-imports.tsx");
     const dom = render(result.shell);
@@ -126,10 +158,47 @@ describe("jsdom render", () => {
       );
 
       const document = dom.window.document;
-      expect(document.getElementById("convat-panel")?.textContent).toContain(
-        "Preview Status: PARTIAL"
+      const panel = document.getElementById("convat-panel")?.textContent ?? "";
+      const error = document.getElementById("convat-error")?.textContent ?? "";
+
+      expect(panel).toContain("Preview Status: PARTIAL");
+      expect(panel).toContain("Providers");
+      expect(panel).toContain("mocked");
+      expect(error).toContain("Runtime error");
+      expect(error).toContain("coverage panel stays visible");
+      expect(error).toContain("AdminPanel");
+      expect(error).toContain("user");
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("downgrades a FULL report to PARTIAL when render throws", async () => {
+    const filePath = copyIntoZeroRepo("errors/throws-on-render.tsx");
+    writeFileSync(
+      filePath,
+      'export default function Boom() { throw new Error("boom"); }\n'
+    );
+
+    const result = await runStages(filePath);
+    expect(result.report.status).toBe("FULL");
+
+    const dom = render(result.shell);
+    try {
+      await waitFor(
+        () => dom.window.document.getElementById("convat-error")?.textContent,
+        (text) => text.includes("Runtime error")
       );
-      expect(document.getElementById("convat-error")?.textContent).not.toBe("");
+
+      const panel =
+        dom.window.document.getElementById("convat-panel")?.textContent ?? "";
+      const error =
+        dom.window.document.getElementById("convat-error")?.textContent ?? "";
+
+      expect(panel).toContain("Preview Status: PARTIAL");
+      expect(panel).not.toContain("Preview Status: FULL");
+      expect(error).toContain("Runtime error");
+      expect(error).toContain("boom");
     } finally {
       dom.window.close();
     }

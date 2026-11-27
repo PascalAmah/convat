@@ -93,7 +93,7 @@ describe("convat binary", () => {
     const code = await cli.exited;
 
     expect(code).toBe(0);
-    expect(cli.stdout().trim()).toBe("0.1.0");
+    expect(cli.stdout().trim()).toBe("1.0.0");
   }, 30_000);
 
   it("exits 2 for a file with no component export", async () => {

@@ -11,14 +11,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { extractComponent } from "../../src/ast-extractor/index.js";
-import { bundle } from "../../src/bundler/index.js";
-import { assessCapability } from "../../src/capability-engine/index.js";
+import { bundleWithStyles } from "../../src/bundler/index.js";
+import { assessCapability, applyStyleOutcome } from "../../src/capability-engine/index.js";
 import { classifyDependencies } from "../../src/dependency-classifier/index.js";
 import { generateStubs } from "../../src/dependency-stubber/index.js";
 import { mockProps } from "../../src/prop-mocker/index.js";
 import { resolveTarget } from "../../src/resolver/index.js";
 import { generateShell } from "../../src/shell-generator/index.js";
 import { generateSidebarScript } from "../../src/sidebar/index.js";
+import {
+  discoverGlobalStyles,
+  resolveStyles,
+} from "../../src/style-resolver/index.js";
 import type {
   CapabilityReport,
   CapabilityStatus,
@@ -26,6 +30,7 @@ import type {
   DependencyClassification,
   MockedProps,
   ResolvedTarget,
+  StyleResolution,
   StubManifest,
 } from "../../src/types/index.js";
 
@@ -53,6 +58,7 @@ export interface PipelineRun {
   classifications: DependencyClassification[];
   stubs: StubManifest;
   bundleCode: string;
+  styles: StyleResolution;
   shell: string;
   timings: StageTimings;
 }
@@ -102,8 +108,10 @@ export const EXPECTED: ExpectedFixture[] = [
   },
   {
     fixture: "components/08-styling.tsx",
+    // Phase 4.1: the resolved `.module.scss` is detected but not compiled
+    // (no Sass engine yet), so styling is approximate → never FULL.
     category: "component",
-    status: "FULL",
+    status: "PARTIAL",
   },
   {
     fixture: "components/08b-styling-unresolved.tsx",
@@ -179,13 +187,29 @@ export async function runStages(filePath: string): Promise<PipelineRun> {
   const stubs = generateStubs(classifications, report.providerRequirements);
   const afterClassifyStub = performance.now();
 
-  const bundleCode = await bundle(target, manifest, mockedProps, stubs);
+  const globalCssFiles = discoverGlobalStyles(target);
+  const bundleOutput = await bundleWithStyles(
+    target,
+    manifest,
+    mockedProps,
+    stubs,
+    { globalCssFiles }
+  );
+  const styles = await resolveStyles({
+    target,
+    manifest,
+    bundle: bundleOutput,
+    globalCssFiles,
+  });
+  applyStyleOutcome(report, styles.outcome);
   const afterBundle = performance.now();
 
   const sidebarScript = await generateSidebarScript();
-  const shell = generateShell(bundleCode, mockedProps, report, stubs, {
+  const shell = generateShell(bundleOutput.js, mockedProps, report, stubs, {
     props: manifest.props,
     sidebarScript,
+    styleCss: styles.css,
+    styleSources: styles.sources,
   });
   const afterShell = performance.now();
 
@@ -196,7 +220,8 @@ export async function runStages(filePath: string): Promise<PipelineRun> {
     mockedProps,
     classifications,
     stubs,
-    bundleCode,
+    bundleCode: bundleOutput.js,
+    styles,
     shell,
     timings: {
       ast: afterAst - afterResolve,
