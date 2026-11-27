@@ -31,7 +31,7 @@ export type { ResolveOptions } from "./resolver/index.js";
 export { extractComponent } from "./ast-extractor/index.js";
 
 // capability-engine (CONV-105)
-export { assessCapability } from "./capability-engine/index.js";
+export { assessCapability, applyStyleOutcome } from "./capability-engine/index.js";
 
 // prop-mocker (CONV-106)
 export { mockProps } from "./prop-mocker/index.js";
@@ -43,7 +43,18 @@ export { classifyDependencies } from "./dependency-classifier/index.js";
 export { generateStubs } from "./dependency-stubber/index.js";
 
 // bundler (CONV-109/110)
-export { bundle } from "./bundler/index.js";
+export { bundle, bundleWithStyles } from "./bundler/index.js";
+export type {
+  BundleOutput,
+  BundleOptions,
+  BundledStyleFile,
+  BundledStyleKind,
+  TailwindSource,
+} from "./bundler/index.js";
+
+// style-resolver (Phase 4.1)
+export { discoverGlobalStyles, resolveStyles } from "./style-resolver/index.js";
+export type { ResolveStylesInput } from "./style-resolver/index.js";
 
 // shell-generator (CONV-111)
 export { generateShell } from "./shell-generator/index.js";

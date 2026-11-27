@@ -24,6 +24,7 @@ import type {
   RawImport,
   RuntimeName,
   RuntimeRequirement,
+  StyleOutcome,
   StyleRequirement,
   StyleRequirementKind,
 } from "../types/index.js";
@@ -108,8 +109,28 @@ export function assessCapability(
 }
 
 /**
- * The four triggers for PARTIAL. Styling depends on resolution, not file kind:
- * a resolvable `.scss` is reported but does not downgrade status (errata D4-A).
+ * Folds the style-resolver's verdict into the report. Style detection cannot
+ * know fidelity until the resolver has run (Phase 4.1), so the status is
+ * finalised here rather than in `assessCapability`.
+ *
+ * PARTIAL when styling was approximated, undetected, or failed. `exact` and
+ * `none-needed` leave the status unchanged (hard rule 4: FULL is earned).
+ */
+export function applyStyleOutcome(
+  report: CapabilityReport,
+  outcome: StyleOutcome
+): CapabilityReport {
+  report.styleOutcome = outcome;
+  if (report.status === "FULL" && outcome !== "exact" && outcome !== "none-needed") {
+    report.status = "PARTIAL";
+  }
+  return report;
+}
+
+/**
+ * The pre-styling triggers for PARTIAL. A resolvable style import is reported
+ * here without a downgrade because fidelity is unknown until the style-resolver
+ * runs; `applyStyleOutcome` then finalises the status (Phase 4.1).
  */
 function deriveStatus(
   manifest: ComponentManifest,
@@ -197,7 +218,8 @@ interface StyleDetection {
 
 /**
  * Reports every style import, resolved or not. Only an unresolved one sets
- * `undetermined`, so a resolvable `.scss` stays FULL.
+ * `undetermined` initially; the style-resolver may later downgrade a resolved
+ * import it cannot reproduce faithfully (Phase 4.1).
  */
 function detectStyleRequirements(imports: RawImport[]): StyleDetection {
   const requirements: StyleRequirement[] = [];
@@ -223,6 +245,10 @@ function detectStyleRequirements(imports: RawImport[]): StyleDetection {
  */
 function styleKindOf(path: string): StyleRequirementKind {
   if (/\.module\.(css|scss|sass|less)$/i.test(path)) return "css-module";
-  if (/\.(scss|sass)$/i.test(path)) return "sass";
+  if (/\.scss$/i.test(path)) return "scss";
+  if (/\.sass$/i.test(path)) return "sass";
+  if (/\.less$/i.test(path)) return "less";
+  if (/\.styl$/i.test(path)) return "stylus";
+  if (/\.css$/i.test(path)) return "css";
   return "unknown";
 }

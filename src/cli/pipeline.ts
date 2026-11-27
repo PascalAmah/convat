@@ -6,13 +6,17 @@
  */
 
 import { extractComponent } from "../ast-extractor/index.js";
-import { bundle } from "../bundler/index.js";
-import { assessCapability } from "../capability-engine/index.js";
+import { bundleWithStyles } from "../bundler/index.js";
+import { assessCapability, applyStyleOutcome } from "../capability-engine/index.js";
 import { classifyDependencies } from "../dependency-classifier/index.js";
 import { generateStubs } from "../dependency-stubber/index.js";
 import { mockProps } from "../prop-mocker/index.js";
 import { generateShell } from "../shell-generator/index.js";
 import { generateSidebarScript } from "../sidebar/index.js";
+import {
+  discoverGlobalStyles,
+  resolveStyles,
+} from "../style-resolver/index.js";
 import type {
   BundleError,
   CapabilityReport,
@@ -20,6 +24,7 @@ import type {
   DependencyClassification,
   MockedProps,
   ResolvedTarget,
+  StyleResolution,
   StubManifest,
 } from "../types/index.js";
 import { generateBundleErrorShell } from "./error-shell.js";
@@ -44,6 +49,8 @@ export interface PipelineResult {
   bundleCode: string;
   /** non-null when esbuild could not produce a bundle; server still starts */
   bundleError: BundleError | null;
+  /** styling result; null when bundling failed before styles could resolve */
+  styles: StyleResolution | null;
   shell: string;
 }
 
@@ -64,12 +71,32 @@ export async function runPipeline(
   const stubs = generateStubs(classifications, report.providerRequirements);
 
   try {
-    const bundleCode = await bundle(target, manifest, mockedProps, stubs);
+    const globalCssFiles = discoverGlobalStyles(target);
+    const bundleOutput = await bundleWithStyles(
+      target,
+      manifest,
+      mockedProps,
+      stubs,
+      { globalCssFiles }
+    );
+    const styles = await resolveStyles({
+      target,
+      manifest,
+      bundle: bundleOutput,
+      globalCssFiles,
+    });
+    // Styling honesty (EHS §6 / styling design §6): a preview whose styles
+    // were approximated or could not be detected is never FULL, even when
+    // dependency analysis alone was clean.
+    applyStyleOutcome(report, styles.outcome);
+
     const sidebarScript = await generateSidebarScript();
-    const shell = generateShell(bundleCode, mockedProps, report, stubs, {
+    const shell = generateShell(bundleOutput.js, mockedProps, report, stubs, {
       props: manifest.props,
       sidebarScript,
       cssPath: options.cssPath,
+      styleCss: styles.css,
+      styleSources: styles.sources,
       hmr: options.watch === true && target.source === "file",
     });
     return {
@@ -79,8 +106,9 @@ export async function runPipeline(
       mockedProps,
       classifications,
       stubs,
-      bundleCode,
+      bundleCode: bundleOutput.js,
       bundleError: null,
+      styles,
       shell,
     };
   } catch (error) {
@@ -98,6 +126,7 @@ export async function runPipeline(
       stubs,
       bundleCode: "",
       bundleError: error,
+      styles: null,
       shell: generateBundleErrorShell(error, report, mockedProps, stubs),
     };
   }

@@ -71,13 +71,82 @@ export interface ProviderRequirement {
 
 export type StyleRequirementKind =
   | "tailwind-utility-classes"
+  | "tailwind-v4"
+  | "tailwind-v3"
   | "css-module"
+  | "css"
+  | "scss"
   | "sass"
+  | "less"
+  | "stylus"
+  | "css-in-js"
+  | "package-css"
   | "unknown";
+
+/** How faithfully a style mechanism was reproduced (styling design §6). */
+export type StyleFidelity = "exact" | "approximate" | "unresolved" | "failed";
 
 export interface StyleRequirement {
   kind: StyleRequirementKind;
   sourceFile?: string;
+  /** present once a resolver has inspected this requirement */
+  fidelity?: StyleFidelity;
+  /** short, human-readable reason for the fidelity label */
+  detail?: string;
+}
+
+/**
+ * A style mechanism actually honoured by the style-resolver. Distinct from
+ * StyleRequirement (what the component asked for) — this is what we produced.
+ */
+export type StyleMechanism =
+  | "plain-css"
+  | "css-module"
+  | "scss"
+  | "sass"
+  | "less"
+  | "stylus"
+  | "tailwind-v4"
+  | "tailwind-v3"
+  | "css-in-js"
+  | "package-css"
+  | "cli-css"
+  | "asset";
+
+export interface StyleSource {
+  mechanism: StyleMechanism;
+  /** path relative to the project root, when known */
+  file?: string;
+  fidelity: StyleFidelity;
+  /** e.g. "tailwindcss 4.3.5" */
+  engine?: string;
+  detail?: string;
+  bytes: number;
+}
+
+/** Aggregate styling result for the whole preview (styling design §6). */
+export type StyleOutcome =
+  | "none-needed"
+  | "exact"
+  | "approximate"
+  | "undetected"
+  | "failed";
+
+export interface StyleResolution {
+  /** final CSS text, already ordered and remote-neutralised */
+  css: string;
+  sources: StyleSource[];
+  outcome: StyleOutcome;
+  /** absolute paths whose changes should trigger a re-run */
+  watchFiles: string[];
+  /** Tailwind class tokens seen in source but absent from compiled output */
+  unmatchedClasses: string[];
+  /** source locations where class names are built dynamically (can't be scanned) */
+  dynamicClassSites: { file: string; line: number }[];
+  /** CSS custom properties referenced via var() but never defined */
+  undefinedVariables: string[];
+  /** remote url() targets that were rewritten to inert values */
+  blockedRemote: string[];
 }
 
 export type RuntimeName = "react" | "react-dom" | "react/jsx-runtime";
@@ -94,6 +163,8 @@ export interface CapabilityReport {
   providerRequirements: ProviderRequirement[];
   styleRequirements: StyleRequirement[];
   runtimeRequirements: RuntimeRequirement[];
+  /** set once styles have been resolved; absence means "not yet computed" */
+  styleOutcome?: StyleOutcome;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

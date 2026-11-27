@@ -10,10 +10,11 @@
  * shell, so the component bundle never contains a second React copy (PRD §1c).
  */
 
-import { dirname, isAbsolute } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 
 import { build } from "esbuild";
-import type { Plugin } from "esbuild";
+import type { Metafile, Plugin } from "esbuild";
 import { createMatchPath, loadConfig } from "tsconfig-paths";
 
 import { BundleError } from "../types/index.js";
@@ -34,18 +35,81 @@ const RUNTIME_IMPORTS = new Set<string>([
   "react-dom/server",
 ]);
 
-const STYLE_IMPORT = /\.(css|scss|sass|less|styl)$/i;
 const ASSET_IMPORT =
   /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|eot|mp4|webm)$/i;
 
 const TARGET_NAMESPACE = "convat-target";
 const STUB_NAMESPACE = "convat-stub";
 const RUNTIME_NAMESPACE = "convat-runtime";
-const STYLE_NAMESPACE = "convat-style";
+const STYLE_SHIM_NAMESPACE = "convat-style-shim";
 const ASSET_NAMESPACE = "convat-asset";
 const MISSING_NAMESPACE = "convat-missing";
 
 const TARGET_SPECIFIER = "convat:target";
+
+const ASSET_LOADERS = {
+  ".svg": "dataurl",
+  ".png": "dataurl",
+  ".jpg": "dataurl",
+  ".jpeg": "dataurl",
+  ".gif": "dataurl",
+  ".webp": "dataurl",
+  ".avif": "dataurl",
+  ".ico": "dataurl",
+  ".woff": "dataurl",
+  ".woff2": "dataurl",
+  ".ttf": "dataurl",
+  ".eot": "dataurl",
+  ".mp4": "dataurl",
+  ".webm": "dataurl",
+} as const;
+
+/** A stylesheet discovered while bundling that Tailwind must compile. */
+export interface TailwindSource {
+  /** absolute path (or virtual name for stdin targets) */
+  file: string;
+  text: string;
+  /** stable index used in the marker rule that reserves its place in the CSS output */
+  index: number;
+}
+
+export type BundledStyleKind =
+  | "css"
+  | "css-module"
+  | "scss"
+  | "sass"
+  | "less"
+  | "stylus";
+
+export interface BundledStyleFile {
+  file: string;
+  kind: BundledStyleKind;
+}
+
+export interface BundleOutput {
+  js: string;
+  /** CSS emitted by esbuild, with marker rules where Tailwind sources sit */
+  css: string;
+  metafile: Metafile | null;
+  /** Tailwind stylesheets in document order, awaiting compilation */
+  tailwindSources: TailwindSource[];
+  /** every stylesheet the graph referenced (preprocessed ones included) */
+  styleFiles: BundledStyleFile[];
+}
+
+export interface BundleOptions {
+  /** absolute CSS paths discovered from the project entry; imported before the target */
+  globalCssFiles?: string[];
+}
+
+/**
+ * Tailwind v4 syntax that means "this stylesheet needs the engine". A file is
+ * treated as a Tailwind source if it imports the engine or uses a v4 at-rule.
+ */
+const TAILWIND_SOURCE =
+  /@import\s+["']tailwindcss["']|@tailwind\s|@theme\s*\{|@plugin\s|@config\s|@custom-variant\s|@utility\s|@variant\s|@reference\s|@source\s|@apply\s/;
+
+export const TAILWIND_MARKER_CLASS = "convat-tw";
 
 export async function bundle(
   target: ResolvedTarget,
@@ -53,6 +117,16 @@ export async function bundle(
   mockedProps: MockedProps,
   stubs: StubManifest
 ): Promise<string> {
+  return (await bundleWithStyles(target, manifest, mockedProps, stubs)).js;
+}
+
+export async function bundleWithStyles(
+  target: ResolvedTarget,
+  manifest: ComponentManifest,
+  mockedProps: MockedProps,
+  stubs: StubManifest,
+  options: BundleOptions = {}
+): Promise<BundleOutput> {
   const stubByPath = new Map(stubs.stubs.map((stub) => [stub.importPath, stub]));
   const unresolvedPaths = new Set(
     manifest.imports
@@ -65,15 +139,27 @@ export async function bundle(
     ? dirname(target.filePath)
     : (target.projectRoot ?? process.cwd());
 
+  const tailwindSources: TailwindSource[] = [];
+  const tailwindIndexByFile = new Map<string, number>();
+  const styleFiles: BundledStyleFile[] = [];
+  const styleFileSet = new Set<string>();
+
   try {
     const result = await build({
       stdin: {
-        contents: entrySource(manifest, mockedProps, stubs),
+        contents: entrySource(
+          manifest,
+          mockedProps,
+          stubs,
+          options.globalCssFiles ?? []
+        ),
         resolveDir: baseDir,
         loader: "ts",
       },
       bundle: true,
       write: false,
+      outdir: baseDir,
+      metafile: true,
       format: "iife",
       platform: "browser",
       target: "es2018",
@@ -81,6 +167,7 @@ export async function bundle(
       logLevel: "silent",
       jsx: "automatic",
       preserveSymlinks: true,
+      loader: ASSET_LOADERS,
       define: {
         "process.env": JSON.stringify({
           NODE_ENV: "development",
@@ -90,18 +177,33 @@ export async function bundle(
       plugins: [
         targetPlugin(target),
         runtimePlugin(),
-        stylePlugin(),
+        stylePlugin(tailwindSources, tailwindIndexByFile, styleFiles, styleFileSet),
         stubPlugin(stubByPath, unresolvedPaths, tsconfig),
       ],
     });
 
-    const output = result.outputFiles?.[0]?.text;
-    if (!output) throw new BundleError("esbuild produced no output");
-    return output;
+    const js = outputOf(result, ".js");
+    const css = outputOf(result, ".css") ?? "";
+    if (!js) throw new BundleError("esbuild produced no output");
+
+    return {
+      js,
+      css,
+      metafile: result.metafile ?? null,
+      tailwindSources,
+      styleFiles,
+    };
   } catch (error) {
     if (error instanceof BundleError) throw error;
     throw toBundleError(error, target);
   }
+}
+
+function outputOf(
+  result: Awaited<ReturnType<typeof build>>,
+  extension: string
+): string | undefined {
+  return result.outputFiles?.find((file) => file.path.endsWith(extension))?.text;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -111,7 +213,8 @@ export async function bundle(
 function entrySource(
   manifest: ComponentManifest,
   mockedProps: MockedProps,
-  stubs: StubManifest
+  stubs: StubManifest,
+  globalCssFiles: string[]
 ): string {
   const providerFunctions = stubs.providerStubs
     .filter((provider) => provider.wrapStrategy !== "passthrough")
@@ -131,7 +234,12 @@ function entrySource(
 
   const providers = providerFunctions.join("\n");
 
+  const globalStyles = globalCssFiles
+    .map((file) => `import ${JSON.stringify(file)};`)
+    .join("\n");
+
   return `
+    ${globalStyles}
     import React from "react";
     import ReactDOM from "react-dom/client";
     import * as ConvatModule from ${JSON.stringify(TARGET_SPECIFIER)};
@@ -155,9 +263,15 @@ function entrySource(
 
     function ConvatSetStatus(status) {
       const statusLine = document.querySelector("#convat-panel .convat-status");
-      if (!statusLine) return;
-      statusLine.textContent = "Preview Status: " + status;
-      statusLine.setAttribute("data-status", status);
+      if (statusLine) {
+        statusLine.textContent = "Preview Status: " + status;
+        statusLine.setAttribute("data-status", status);
+      }
+      const toggleStatus = document.getElementById("convat-toggle-status");
+      if (toggleStatus) {
+        toggleStatus.textContent = status;
+        toggleStatus.setAttribute("data-status", status);
+      }
     }
 
     function ConvatRestoreStatus() {
@@ -207,6 +321,13 @@ function entrySource(
       // EHS §3.5: a runtime failure makes the preview PARTIAL at best, even
       // when dependency analysis alone produced a FULL report.
       ConvatSetStatus("PARTIAL");
+      // Surface the receipt instead of leaving it collapsed.
+      if (
+        window.__CONVAT_PANEL__ &&
+        typeof window.__CONVAT_PANEL__.open === "function"
+      ) {
+        window.__CONVAT_PANEL__.open();
+      }
       ConvatReportRuntimeError(error);
     }
 
@@ -348,28 +469,113 @@ function runtimePlugin(): Plugin {
   };
 }
 
-function stylePlugin(): Plugin {
+function stylePlugin(
+  tailwindSources: TailwindSource[],
+  indexByFile: Map<string, number>,
+  styleFiles: BundledStyleFile[],
+  styleFileSet: Set<string>
+): Plugin {
+  const record = (file: string, kind: BundledStyleKind): void => {
+    if (styleFileSet.has(file)) return;
+    styleFileSet.add(file);
+    styleFiles.push({ file, kind });
+  };
+
   return {
     name: "convat-style",
     setup(pluginBuild) {
-      pluginBuild.onResolve({ filter: STYLE_IMPORT }, (args) => ({
-        path: args.path,
-        namespace: STYLE_NAMESPACE,
-      }));
-      pluginBuild.onResolve({ filter: ASSET_IMPORT }, (args) => ({
-        path: args.path,
-        namespace: ASSET_NAMESPACE,
-      }));
+      // Preprocessor syntax (Sass/Less/Stylus) cannot be evaluated by esbuild.
+      // Keep the JS shim so the import never breaks the bundle; the
+      // style-resolver reports it honestly.
+      pluginBuild.onResolve({ filter: /\.(scss|sass|less|styl)$/i }, (args) => {
+        const resolved = resolve(args.resolveDir, args.path);
+        record(resolved, preprocessorKind(resolved));
+        return { path: args.path, namespace: STYLE_SHIM_NAMESPACE };
+      });
+
+      // A relative CSS import that does not exist must not fail the bundle
+      // (hard rule 5). Bare specifiers fall through so the stub plugin can
+      // route a classified missing package.
+      pluginBuild.onResolve({ filter: /\.css$/i }, (args) => {
+        if (!args.path.startsWith(".") && !isAbsolute(args.path)) {
+          return undefined;
+        }
+        const resolved = isAbsolute(args.path)
+          ? args.path
+          : resolve(args.resolveDir, args.path);
+        if (existsSync(resolved)) return undefined;
+        return { path: args.path, namespace: STYLE_SHIM_NAMESPACE };
+      });
+
+      pluginBuild.onResolve({ filter: ASSET_IMPORT }, (args) => {
+        // Inside CSS, let esbuild's dataurl loader inline the asset; only JS
+        // imports are replaced with an inert string.
+        if (args.kind === "url-token") return undefined;
+        return { path: args.path, namespace: ASSET_NAMESPACE };
+      });
+
+      // Plain CSS and CSS Modules are handled by esbuild. Tailwind sources are
+      // recorded and replaced with a marker rule in document order. The
+      // explicit `file` namespace keeps this off the JS shim namespace.
+      pluginBuild.onLoad(
+        { filter: /\.css$/i, namespace: "file" },
+        (args) => {
+          if (!existsSync(args.path)) {
+            return { contents: "", loader: "css" as const };
+          }
+          record(
+            args.path,
+            args.path.endsWith(".module.css") ? "css-module" : "css"
+          );
+          return loadStylesheet(args.path, tailwindSources, indexByFile);
+        }
+      );
 
       pluginBuild.onLoad(
-        { filter: /.*/, namespace: STYLE_NAMESPACE },
+        { filter: /.*/, namespace: STYLE_SHIM_NAMESPACE },
         () => ({ contents: styleShim(), loader: "js" })
       );
       pluginBuild.onLoad(
         { filter: /.*/, namespace: ASSET_NAMESPACE },
-        () => ({ contents: "module.exports = \"\";", loader: "js" })
+        () => ({ contents: 'module.exports = "";', loader: "js" })
       );
     },
+  };
+}
+
+function preprocessorKind(file: string): BundledStyleKind {
+  if (file.endsWith(".scss")) return "scss";
+  if (file.endsWith(".sass")) return "sass";
+  if (file.endsWith(".less")) return "less";
+  return "stylus";
+}
+
+function loadStylesheet(
+  file: string,
+  tailwindSources: TailwindSource[],
+  indexByFile: Map<string, number>
+): { contents: string; loader: "css" | "local-css" } {
+  const text = readFileSync(file, "utf8");
+
+  if (!TAILWIND_SOURCE.test(text)) {
+    return {
+      contents: text,
+      loader: file.endsWith(".module.css") ? "local-css" : "css",
+    };
+  }
+
+  let index = indexByFile.get(file);
+  if (index === undefined) {
+    index = tailwindSources.length;
+    indexByFile.set(file, index);
+    tailwindSources.push({ file, text, index });
+  }
+
+  // One-rule placeholder reserving this stylesheet's position in the bundled
+  // CSS. style-resolver swaps it for the compiled Tailwind output.
+  return {
+    contents: `.${TAILWIND_MARKER_CLASS}-${index}{--${TAILWIND_MARKER_CLASS}:${index}}`,
+    loader: "css",
   };
 }
 
