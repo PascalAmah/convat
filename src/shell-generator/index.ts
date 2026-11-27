@@ -84,6 +84,7 @@ export function generateShell(
   >
     <span id="convat-toggle-status" class="convat-status" data-status="${capability.status}">${capability.status}</span>
     <span class="convat-toggle-label">Status</span>
+    <svg class="convat-toggle-chevron" aria-hidden="true" viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5 5 6.5l3-3" /></svg>
   </button>
   <aside id="convat-panel" aria-label="Coverage and prop controls" hidden>
     ${coveragePanel(mockedProps, capability, stubs, options.styleSources ?? [])}
@@ -248,7 +249,7 @@ function coveragePanel(
 
   return `<div class="convat-panel-head">
     <h1 class="convat-status" data-status="${capability.status}">Preview Status: ${capability.status}</h1>
-    <button type="button" class="convat-panel-close" aria-label="Close coverage panel" title="Close">×</button>
+    <button type="button" class="convat-panel-close" aria-label="Close coverage panel" title="Close"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" /></svg></button>
   </div>
   <section>
     <h2>Props</h2>
@@ -353,62 +354,175 @@ function compatibilityStyles(): string {
       z-index: 2147483001;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      border: 1px solid #8886;
+      gap: 9px;
+      padding: 9px 14px;
+      border: 1px solid rgba(128, 128, 128, 0.3);
       border-radius: 999px;
       background: Canvas;
+      background: color-mix(in srgb, Canvas 86%, transparent);
+      backdrop-filter: blur(14px) saturate(150%);
+      -webkit-backdrop-filter: blur(14px) saturate(150%);
       color: CanvasText;
       font: inherit;
       font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
       line-height: 1;
       cursor: pointer;
-      box-shadow: 0 4px 16px #0004;
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.12),
+        0 10px 28px -10px rgba(0, 0, 0, 0.45);
+      transition: transform 160ms ease, box-shadow 200ms ease, border-color 200ms ease;
     }
-    #convat-panel-toggle:hover { border-color: #888a; }
-    .convat-toggle-label { opacity: 0.7; }
+    #convat-panel-toggle:hover {
+      border-color: rgba(128, 128, 128, 0.5);
+      box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.14),
+        0 16px 36px -12px rgba(0, 0, 0, 0.5);
+      transform: translateY(-1px);
+    }
+    #convat-panel-toggle:active { transform: translateY(0) scale(0.98); }
+    #convat-panel-toggle:focus-visible {
+      outline: 2px solid rgba(96, 165, 250, 0.85);
+      outline-offset: 3px;
+    }
+    #convat-toggle-status { display: inline-flex; align-items: center; gap: 7px; }
+    #convat-toggle-status::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 0 3px rgba(128, 128, 128, 0.2);
+    }
+    .convat-toggle-label { opacity: 0.5; font-weight: 500; }
+    .convat-toggle-chevron {
+      width: 10px;
+      height: 10px;
+      flex: 0 0 auto;
+      display: block;
+      opacity: 0.55;
+      transform: rotate(180deg);
+      transform-origin: center;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #convat-panel-toggle[aria-expanded="true"] .convat-toggle-chevron {
+      transform: rotate(0deg);
+    }
     #convat-panel {
       position: fixed;
       left: 16px;
-      bottom: 60px;
+      bottom: 64px;
       z-index: 2147483000;
-      width: min(360px, calc(100vw - 32px));
-      max-height: calc(100vh - 92px);
+      width: min(380px, calc(100vw - 32px));
+      max-height: calc(100vh - 96px);
       overflow-y: auto;
-      padding: 16px;
-      border: 1px solid #8886;
-      border-radius: 12px;
+      overscroll-behavior: contain;
+      padding: 18px;
+      border: 1px solid rgba(128, 128, 128, 0.28);
+      border-radius: 18px;
       background: Canvas;
+      background: color-mix(in srgb, Canvas 88%, transparent);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
       color: CanvasText;
-      box-shadow: 0 18px 60px #0007;
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.1),
+        0 28px 72px -20px rgba(0, 0, 0, 0.55);
+      transform-origin: bottom left;
+      scrollbar-width: thin;
+      transition:
+        opacity 170ms ease,
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        display 240ms allow-discrete;
     }
-    #convat-panel[hidden] { display: none; }
-    .convat-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-    #convat-panel h1 { font-size: 16px; margin: 0; }
+    #convat-panel[hidden] {
+      display: none;
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+    @starting-style {
+      #convat-panel { opacity: 0; transform: translateY(10px) scale(0.98); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #convat-panel,
+      #convat-panel-toggle,
+      .convat-toggle-chevron { transition: none; }
+    }
+    .convat-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    }
+    #convat-panel h1 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    #convat-panel h1::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 0 3px rgba(128, 128, 128, 0.22);
+    }
     .convat-panel-close {
       flex: 0 0 auto;
-      width: 28px;
-      height: 28px;
+      width: 34px;
+      height: 34px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid #8886;
-      border-radius: 50%;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 10px;
       background: transparent;
       color: inherit;
-      font-size: 18px;
-      line-height: 1;
+      opacity: 0.65;
       cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
     }
-    .convat-panel-close:hover { background: #8882; }
-    #convat-panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; margin: 0 0 6px; }
-    #convat-panel ul { list-style: none; padding-left: 0; margin: 0 0 16px; }
-    #convat-panel li { margin: 4px 0; }
-    #convat-panel section { margin-bottom: 16px; }
+    .convat-panel-close svg { display: block; }
+    .convat-panel-close:hover {
+      opacity: 1;
+      border-color: rgba(128, 128, 128, 0.2);
+      background: rgba(128, 128, 128, 0.16);
+    }
+    .convat-panel-close:focus-visible {
+      outline: 2px solid rgba(96, 165, 250, 0.85);
+      outline-offset: 2px;
+    }
+    #convat-panel h2 {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      opacity: 0.55;
+      margin: 0 0 8px;
+    }
+    #convat-panel ul { list-style: none; padding-left: 0; margin: 0; }
+    #convat-panel li { margin: 5px 0; font-size: 12.5px; line-height: 1.5; }
+    #convat-panel section {
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+    }
+    #convat-panel section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
     .convat-status[data-status="FULL"] { color: #1a7f37; }
     .convat-status[data-status="PARTIAL"] { color: #9a6700; }
     .convat-status[data-status="FAILED"] { color: #b00020; }
-    .convat-controls-section { border-top: 1px solid #8884; padding-top: 12px; }
+    .convat-controls-section { padding-top: 0; }
     .convat-control { display: grid; gap: 4px; margin-bottom: 12px; }
     .convat-control label { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
     .convat-required { font-weight: 400; opacity: 0.65; }
@@ -417,12 +531,21 @@ function compatibilityStyles(): string {
     .convat-control select,
     .convat-control textarea {
       width: 100%;
-      padding: 6px 8px;
-      border: 1px solid #8886;
-      border-radius: 4px;
+      padding: 8px 10px;
+      border: 1px solid rgba(128, 128, 128, 0.32);
+      border-radius: 9px;
       background: transparent;
       color: inherit;
       font: inherit;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .convat-control input[type="text"]:focus-visible,
+    .convat-control input[type="number"]:focus-visible,
+    .convat-control select:focus-visible,
+    .convat-control textarea:focus-visible {
+      outline: none;
+      border-color: rgba(96, 165, 250, 0.8);
+      box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
     }
     .convat-control input[type="checkbox"] { width: 18px; height: 18px; }
     .convat-control textarea { min-height: 72px; font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
