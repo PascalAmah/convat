@@ -46,6 +46,13 @@ const STYLE_SUFFIX = /\.(css|scss|sass|less|styl)$/i;
 const SCRIPT_SUFFIX = /\.(tsx?|jsx?|mjs|cjs)$/i;
 
 /**
+ * Tailwind v3 directives. The v4 engine accepts the file but expands none of
+ * them, so the sheet is detected and reported as approximate, never exact.
+ */
+const LEGACY_TAILWIND_DIRECTIVE =
+  /@tailwind\s+(?:base|components|utilities|variants|screens)\b/;
+
+/**
  * Finds the project's entry file(s) and returns the CSS they import. This is
  * what makes a stylesheet the app imports globally (e.g. `main.tsx` →
  * `index.css`) part of the preview's module graph.
@@ -187,11 +194,14 @@ export async function resolveStyles(
 
   for (const source of bundle.tailwindSources) {
     watchFiles.add(source.file);
+    const mechanism = LEGACY_TAILWIND_DIRECTIVE.test(source.text)
+      ? ("tailwind-v3" as const)
+      : ("tailwind-v4" as const);
     const compiled = await compileTailwind(source, candidates, engine, projectRoot);
     if (compiled.error) {
       failed = true;
       sources.push({
-        mechanism: "tailwind-v4",
+        mechanism,
         file: fileLabel(source.file),
         fidelity: "failed",
         engine: engine?.label,
@@ -208,7 +218,7 @@ export async function resolveStyles(
 
     if (compiled.approximate) approximate = true;
     sources.push({
-      mechanism: "tailwind-v4",
+      mechanism,
       file: fileLabel(source.file),
       fidelity: compiled.approximate ? "approximate" : "exact",
       engine: engine?.label,
@@ -350,6 +360,11 @@ async function compileTailwind(
 
   const notes: string[] = [];
   const prepared = stripUnsupportedDirectives(source.text, notes);
+  if (LEGACY_TAILWIND_DIRECTIVE.test(prepared.css)) {
+    notes.push(
+      "Tailwind v3 @tailwind directives are not expanded by the v4 engine; utilities from this stylesheet are missing"
+    );
+  }
 
   const cache = new Map<string, string>();
   const readCss = (file: string): string => {

@@ -19,6 +19,7 @@ import { assessCapability } from "../../src/capability-engine/index.js";
 import { classifyDependencies } from "../../src/dependency-classifier/index.js";
 import { generateStubs } from "../../src/dependency-stubber/index.js";
 import { mockProps } from "../../src/prop-mocker/index.js";
+import { runPipeline } from "../../src/cli/pipeline.js";
 import { resolveTarget } from "../../src/resolver/index.js";
 import { generateShell } from "../../src/shell-generator/index.js";
 import { generateSidebarScript } from "../../src/sidebar/index.js";
@@ -107,14 +108,27 @@ describe("shell-generator — coverage panel", () => {
     expect(shell).toContain("generic-context");
   });
 
-  it("reports fallback props and style approximation", async () => {
+  it("reports fallback props", async () => {
     const shell = await shellFor("components/03-nested-props.tsx");
     expect(shell).toContain("need JSON input:");
     expect(shell).toContain('data-scroll-prop="columns"');
     expect(shell).toContain('data-scroll-prop="rows"');
+  });
 
-    const styled = await shellFor("components/08-styling.tsx");
-    expect(styled).toContain("compatibility mode");
+  it("lists resolved style sources with their fidelity", async () => {
+    // Goes through the pipeline so the panel has real fidelity to render;
+    // "compatibility mode" only ever appeared here via React's UMD banner.
+    const result = await runPipeline(
+      resolveTarget({
+        target: join(repoRoot, "fixtures", "components", "08-styling.tsx"),
+      })
+    );
+    const panel =
+      result.shell.match(/<h2>Styles<\/h2>[\s\S]*?<\/section>/)?.[0] ?? "";
+
+    expect(panel).toContain("project styles approximated");
+    expect(panel).toContain("⚠ scss");
+    expect(panel).not.toContain("compatibility mode");
   });
 });
 

@@ -11,16 +11,20 @@ import type {
   MockedProps,
   StubContract,
   StubManifest,
+  StyleFidelity,
+  StyleOutcome,
+  StyleSource,
 } from "../types/index.js";
 
 /** Single-line form printed by default (CLI Spec §4). */
 export function formatStatusLine(
   report: CapabilityReport,
   stubs: StubManifest,
-  mockedProps: MockedProps
+  mockedProps: MockedProps,
+  styles: StyleSource[] = []
 ): string {
   const icon = report.status === "FULL" ? "✓" : "⚠";
-  const details = detailSegments(report, stubs, mockedProps);
+  const details = detailSegments(report, stubs, mockedProps, styles);
   const suffix = details.length > 0 ? ` (${details.join(", ")})` : "";
   return `${icon} Preview ready — ${report.status}${suffix}`;
 }
@@ -35,7 +39,8 @@ export function formatVerboseStatus(
   report: CapabilityReport,
   stubs: StubManifest,
   mockedProps: MockedProps,
-  url: string
+  url: string,
+  styles: StyleSource[] = []
 ): string {
   const totalProps = Object.keys(mockedProps.values).length;
   const cleanProps = totalProps - mockedProps.fallbackFields.length;
@@ -64,11 +69,6 @@ export function formatVerboseStatus(
             .join(", ")})`,
         ];
 
-  const styles =
-    report.styleRequirements.length > 0
-      ? ["⚠ compatibility mode"]
-      : ["✓ compatibility styles"];
-
   return [
     `Preview Status: ${report.status}`,
     "",
@@ -82,22 +82,59 @@ export function formatVerboseStatus(
     ...providers,
     "",
     "Styles",
-    ...styles,
+    ...styleLines(report, styles),
     "",
     `Preview running at ${url}`,
   ].join("\n");
 }
 
+/** Same headline and per-source fidelity the browser panel shows (styling design §6). */
+const STYLE_HEADLINES: Record<StyleOutcome, string> = {
+  "none-needed": "✓ compatibility styles",
+  exact: "✓ project styles applied",
+  approximate: "⚠ project styles approximated",
+  undetected: "⚠ styles not detected",
+  failed: "✗ project styling failed",
+};
+
+function styleLines(
+  report: CapabilityReport,
+  sources: StyleSource[]
+): string[] {
+  if (report.styleOutcome === undefined) {
+    // Fidelity is unknown until the style-resolver runs; never claim it.
+    return report.styleRequirements.length > 0
+      ? ["⚠ compatibility mode"]
+      : ["✓ compatibility styles"];
+  }
+
+  const lines = [STYLE_HEADLINES[report.styleOutcome]];
+  for (const source of sources) {
+    const where = source.file !== undefined ? ` · ${source.file}` : "";
+    const engine = source.engine !== undefined ? ` (${source.engine})` : "";
+    const note = source.detail !== undefined ? ` — ${source.detail}` : "";
+    lines.push(
+      `   ${fidelityIcon(source.fidelity)} ${source.mechanism}${where}${engine}${note}`
+    );
+  }
+  return lines;
+}
+
+function fidelityIcon(fidelity: StyleFidelity): string {
+  return fidelity === "exact" ? "✓" : fidelity === "failed" ? "✗" : "⚠";
+}
+
 function detailSegments(
   report: CapabilityReport,
   stubs: StubManifest,
-  mockedProps: MockedProps
+  mockedProps: MockedProps,
+  styles: StyleSource[]
 ): string[] {
   const segments: string[] = [];
   const stubCount = stubs.stubs.length;
   const providerCount = stubs.providerStubs.length;
   const fallbackCount = mockedProps.fallbackFields.length;
-  const styleCount = report.styleRequirements.length;
+  const styleCount = approximatedStyleCount(report, styles);
 
   if (stubCount > 0) {
     segments.push(`${stubCount} ${plural(stubCount, "dependency", "dependencies")} stubbed`);
@@ -113,6 +150,20 @@ function detailSegments(
   }
 
   return segments;
+}
+
+/** Counts only styles that were not reproduced exactly, so an exact sheet adds no caveat. */
+function approximatedStyleCount(
+  report: CapabilityReport,
+  styles: StyleSource[]
+): number {
+  if (styles.length > 0) {
+    return styles.filter((source) => source.fidelity !== "exact").length;
+  }
+  if (report.styleOutcome === "exact" || report.styleOutcome === "none-needed") {
+    return 0;
+  }
+  return report.styleRequirements.length;
 }
 
 function stubLabel(stub: StubContract): string {

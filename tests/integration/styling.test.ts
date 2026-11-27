@@ -173,6 +173,31 @@ export function Features() {
 });
 
 describe("style-resolver — honesty", () => {
+  it("reports a Tailwind v3 stylesheet as approximate, never exact", async () => {
+    const root = project({
+      "package.json": JSON.stringify({ name: "tailwind-v3-app" }),
+      "src/main.tsx": `import "./index.css";\nexport function App() { return null; }\n`,
+      "src/index.css": `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n`,
+      "src/Features.tsx": `export function Features() {\n  return <h1 className="text-xl font-bold">Hi</h1>;\n}\n`,
+    });
+
+    const result = await run(root, "src/Features.tsx");
+
+    // The v4 engine drops `@tailwind` directives, so claiming exact styling
+    // would be a false FULL.
+    expect(result.styles.outcome).toBe("approximate");
+    expect(result.status).toBe("PARTIAL");
+    expect(result.styles.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          mechanism: "tailwind-v3",
+          fidelity: "approximate",
+          detail: expect.stringContaining("v3"),
+        }),
+      ])
+    );
+  });
+
   it("marks an uncompiled Sass import approximate and PARTIAL", async () => {
     const root = project({
       "src/Features.tsx": `import "./Panel.module.scss";

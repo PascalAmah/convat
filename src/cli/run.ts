@@ -234,12 +234,18 @@ export async function run(
         result.report,
         result.stubs,
         result.mockedProps,
-        handle.url
+        handle.url,
+        result.styles?.sources ?? []
       )}\n`
     );
   } else {
     out(
-      `${formatStatusLine(result.report, result.stubs, result.mockedProps)}\n`
+      `${formatStatusLine(
+        result.report,
+        result.stubs,
+        result.mockedProps,
+        result.styles?.sources ?? []
+      )}\n`
     );
     out(`Preview running at ${handle.url}\n`);
   }

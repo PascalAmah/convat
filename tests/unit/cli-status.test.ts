@@ -15,6 +15,7 @@ import type {
   CapabilityReport,
   MockedProps,
   StubManifest,
+  StyleSource,
 } from "../../src/types/index.js";
 
 function report(overrides: Partial<CapabilityReport> = {}): CapabilityReport {
@@ -38,6 +39,16 @@ function stubs(overrides: Partial<StubManifest> = {}): StubManifest {
 
 function mocked(overrides: Partial<MockedProps> = {}): MockedProps {
   return { values: {}, fallbackFields: [], ...overrides };
+}
+
+function source(overrides: Partial<StyleSource> = {}): StyleSource {
+  return {
+    mechanism: "plain-css",
+    file: "src/app.css",
+    fidelity: "exact",
+    bytes: 120,
+    ...overrides,
+  };
 }
 
 describe("CLI status output", () => {
@@ -215,6 +226,65 @@ describe("CLI status output", () => {
 
     expect(verbose).not.toMatch(/%/);
     expect(verbose).toContain("inferred from usage pattern");
+  });
+
+  it("reports exact project styles without a compatibility caveat", () => {
+    const exact = report({ status: "FULL", styleOutcome: "exact" });
+    const styles = [source({ engine: "tailwindcss 4.3.5" })];
+
+    const line = formatStatusLine(
+      exact,
+      stubs(),
+      mocked({ values: { heading: "x" } }),
+      styles
+    );
+    expect(line).toBe("✓ Preview ready — FULL");
+
+    const verbose = formatVerboseStatus(
+      exact,
+      stubs(),
+      mocked(),
+      "http://localhost:3000",
+      styles
+    );
+    expect(verbose).not.toContain("compatibility mode");
+    expect(verbose).toContain(
+      "Styles\n✓ project styles applied\n   ✓ plain-css · src/app.css (tailwindcss 4.3.5)"
+    );
+  });
+
+  it("counts only style sources that fell short of exact", () => {
+    const partial = report({
+      status: "PARTIAL",
+      styleOutcome: "approximate",
+    });
+    const styles = [
+      source(),
+      source({
+        mechanism: "scss",
+        file: "src/panel.scss",
+        fidelity: "approximate",
+        detail: "detected but not compiled",
+      }),
+    ];
+
+    const line = formatStatusLine(partial, stubs(), mocked(), styles);
+    expect(line).toBe(
+      "⚠ Preview ready — PARTIAL (1 style requirement approximated)"
+    );
+
+    const verbose = formatVerboseStatus(
+      partial,
+      stubs(),
+      mocked(),
+      "http://localhost:3000",
+      styles
+    );
+    expect(verbose).toContain("⚠ project styles approximated");
+    expect(verbose).toContain("   ✓ plain-css · src/app.css");
+    expect(verbose).toContain(
+      "   ⚠ scss · src/panel.scss — detected but not compiled"
+    );
   });
 
   it("marks a bundle failure as preview-level FAILED", () => {
