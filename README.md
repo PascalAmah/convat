@@ -136,11 +136,23 @@ Both error kinds are mirrored to terminal stderr as well as shown in the browser
 
 ---
 
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Preview served. Includes `FULL`, `PARTIAL`, and a bundle error that still produced a preview. |
+| `1` | Usage error, unreadable target, or a deferred flag such as `--diff` / `--share`. |
+| `2` | No React component export was found. |
+| `3` | The requested port is already in use. |
+| `4` | Reserved for a failed `--share`; not reachable in v1.0. |
+
+---
+
 ## What you get
 
 - **Canvas** — the component rendered with a single React runtime.
 - **Coverage panel** — status plus every resolved/stubbed dependency, mocked provider, fallback
-  prop, and styling approximation.
+  prop, and every style mechanism that was applied with its fidelity.
 - **Prop controls** — text/number inputs, booleans, enums, JSON editors for arrays and complex
   values, and safe read-only no-ops for functions.
 - **Event log** — clicks, double-clicks, submits, changes, and Enter/Escape key presses inside the
@@ -167,18 +179,104 @@ faked, and `FULL` is never reported when an approximation occurred.
 
 ---
 
+## Styling
+
+Convat follows the stylesheets your project already uses instead of only applying its own reset, and
+reports how faithfully each one was reproduced.
+
+Global stylesheets are found from the project entry (`src/main.tsx`, `src/index.tsx`,
+`app/layout.tsx`, `pages/_app.tsx`, or the `source`/`module`/`main`/`style` field in
+`package.json`). When no entry imports any CSS, the usual files are picked up instead:
+`src/index.css`, `src/globals.css`, `app/globals.css`, `styles/globals.css`, and similar. Styles the
+component imports itself are always honoured.
+
+| Mechanism | What Convat does | Fidelity |
+|---|---|---|
+| Plain CSS (`import "./theme.css"`) | bundled with the component and inlined into the shell | exact |
+| CSS Modules (`*.module.css`) | class names scoped by the bundler, as your build does | exact |
+| Tailwind v4 (`@import "tailwindcss"`, `@theme`, `@utility`, `@apply`) | compiled in-process by the Tailwind engine shipped with Convat, scanning the component and every module in its graph for class names | exact; `approximate` when `@plugin`/`@config` JavaScript has to be stripped |
+| Images, fonts, and media imported from JS or CSS | inlined as data URLs | exact |
+| Sass, SCSS, Less, Stylus | detected and reported, but not compiled | `approximate` |
+| Tailwind v3 config setups (`@tailwind base` plus `tailwind.config.js`) | detected, but the v4 engine does not expand `@tailwind` directives, so their utilities are missing | `approximate` |
+| Nothing found | Convat's own compatibility styles | not needed |
+
+What keeps that report honest:
+
+- `FULL` requires `exact` styling. If styling is `approximate`, `undetected`, or `failed`, the preview
+  is `PARTIAL` no matter how clean the dependency analysis was.
+- Class names built at runtime — `clsx(...)`, template literals, ternaries — cannot be discovered, so
+  utilities used only that way are missing from the compiled CSS.
+- Remote `url(...)` and `@import url(...)` targets are rewritten to inert values and never fetched.
+- The shell carries a `Content-Security-Policy` that allows no remote origins, so a stylesheet cannot
+  phone home even if it tries.
+- `--css` is added last and outside Tailwind's layers, so it overrides everything else.
+- The browser panel and the terminal's `--verbose-status` report the same thing: each applied
+  mechanism with ✓ / ⚠ / ✗, its source file, and the engine version. The single-line status is
+  stricter than the panel: it never adds a style caveat unless a mechanism fell short of `exact`.
+
+---
+
 ## Known limitations (v1.0)
 
 - **Monorepo/workspace aliases** such as `@myapp/ui` are not resolved yet. They remain a documented
   gap rather than a silent failure.
-- Project-specific styling (custom Tailwind/Sass builds) is not reproduced. Convat applies local
-  compatibility styles, or an explicit stylesheet via `--css`.
+- **Sass, Less, and Stylus are detected but not compiled.** Their import never breaks the bundle,
+  and the preview is marked `PARTIAL` because the stylesheet is not applied.
+- **Tailwind v3 config-driven setups are not reproduced.** Tailwind v4 sources (`@import
+  "tailwindcss"`, `@theme`, `@utility`) compile; a `tailwind.config.js` pipeline does not.
+- **Runtime-built class names are invisible** to the scanner, so `clsx(...)`-only utilities are
+  missing from the compiled CSS.
 - HMR is a full-page reload, not module hot-swap, so component state resets.
 - `--diff` and `--share` are not available yet.
 - Windows is the primary tested platform. macOS and Linux are covered by the CI matrix but have not
   had a full browser smoke pass.
 - There is no automatic repair of broken syntax or types. Convat stubs around problems; it does not
   fix your code.
+
+---
+
+## Troubleshooting
+
+### `convat` is not recognised
+
+Open a new terminal after a global install, or run it without one:
+
+```bash
+npm exec --package @convat/cli -- convat ./src/Component.tsx
+```
+
+### The preview is PARTIAL
+
+That is expected when imports are missing, props need JSON, or styling was approximated. The
+coverage panel names the exact reason. It is not a process failure.
+
+### Port already in use
+
+Pick another port, or let the OS choose one:
+
+```bash
+convat ./src/Component.tsx --port 0
+```
+
+### Exit code 2
+
+The file has no detected component export. Add a default or named React component export.
+
+### The panel shows a runtime error
+
+The coverage panel stays visible on purpose. Check the prop JSON editors, especially fallback fields
+that start at `null`, and supply valid values.
+
+### Styles look wrong
+
+Read the Styles section of the panel. `⚠ approximate` means the stylesheet was detected but not
+compiled (Sass/SCSS/Less/Stylus, or a Tailwind v3 config setup); `⚠ not detected` means a style
+import exists but nothing could be applied; `✗ failed` means the Tailwind engine errored. Utilities
+inside `clsx(...)` or template literals are never detected.
+
+### HMR does not reload
+
+Use a file target with watch enabled. stdin and `--no-watch` do not open the reload socket.
 
 ---
 
@@ -207,6 +305,11 @@ Until `--share` exists, there is no code path that sends preview data anywhere.
 - `.tsx` / `.jsx` React components — supported now
 - `.vue`, `.svelte`, Angular component files — planned, not supported
 
+A component must export a React component, preferably as the default export. Typed props get richer
+controls; untyped or complex props fall back to JSON editors. Function props are mocked as safe
+no-ops and cannot be edited. Run from the project directory when the component imports local files
+or installed packages.
+
 ---
 
 ## Development
@@ -224,6 +327,24 @@ pnpm run dev -- ./fixtures/components/01-basic.tsx
 
 Package manager is **pnpm**; `pnpm-lock.yaml` is the only lockfile. The CLI entry point is
 `dist/cli/index.js` and the public pipeline API is `dist/index.js`.
+
+### Sharing a tarball
+
+For handing a build to someone else without a registry:
+
+```bash
+pnpm verify
+npm pack
+```
+
+Share the generated `convat-cli-1.0.0.tgz`. The recipient only needs Node.js and npm:
+
+```bash
+npm install -g ./convat-cli-1.0.0.tgz
+convat --version
+```
+
+On Windows PowerShell the same install works as `npm install -g .\convat-cli-1.0.0.tgz`.
 
 ---
 
